@@ -1,0 +1,1 @@
+// JavaScript import extraction fixture.
