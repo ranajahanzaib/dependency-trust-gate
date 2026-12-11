@@ -1,0 +1,23 @@
+[workspace]
+members = ["crates/slopguard"]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+version = "0.1.0"
+rust-version = "1.85"
+repository = "https://github.com/ranajahanzaib/dependency-trust-gate"
+
+[workspace.dependencies]
+anyhow = "1.0"
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.6", features = ["derive"] }
+regex = "1.13"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net"] }
+toml = "1.2"
+urlencoding = "2.1"
