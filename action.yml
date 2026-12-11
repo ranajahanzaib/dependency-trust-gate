@@ -1,0 +1,85 @@
+name: SlopGuard dependency admission
+description: Verify dependency references against public registries and apply package-age rules
+inputs:
+  version:
+    description: SlopGuard release tag to download (for example v0.1.0)
+    required: true
+  repository:
+    description: Repository that publishes the SlopGuard release assets
+    required: false
+    default: ranajahanzaib/dependency-trust-gate
+  strict:
+    description: Return review-required status as failure
+    required: false
+    default: "true"
+  path:
+    description: Repository path to scan
+    required: false
+    default: "."
+  policy:
+    description: Policy path whose base-branch version is used for pull requests
+    required: false
+    default: slopguard.toml
+outputs:
+  verdict:
+    description: ALLOW, REVIEW, or BLOCK
+    value: ${{ steps.scan.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - name: Download and verify SlopGuard release
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        RELEASE_REPOSITORY: ${{ inputs.repository }}
+      run: |
+        set -euo pipefail
+        case "$VERSION" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo 'version must be a release tag like v0.1.0' >&2; exit 2;; esac
+        case "$(uname -s)-$(uname -m)" in
+          Linux-x86_64) target=x86_64-unknown-linux-gnu ;;
+          Linux-aarch64) target=aarch64-unknown-linux-gnu ;;
+          Darwin-x86_64) target=x86_64-apple-darwin ;;
+          Darwin-arm64) target=aarch64-apple-darwin ;;
+          *) echo 'unsupported runner platform' >&2; exit 2;;
+        esac
+        base="https://github.com/${RELEASE_REPOSITORY}/releases/download/${VERSION}"
+        curl --fail --location --proto '=https' --tlsv1.2 "$base/slopguard-$target.tar.gz" -o /tmp/slopguard.tar.gz
+        curl --fail --location --proto '=https' --tlsv1.2 "$base/SHA256SUMS" -o /tmp/SHA256SUMS
+        (cd /tmp && grep "slopguard-$target.tar.gz$" SHA256SUMS | shasum -a 256 -c -)
+        tar -xzf /tmp/slopguard.tar.gz -C /tmp slopguard
+        chmod 755 /tmp/slopguard
+    - name: Scan repository
+      id: scan
+      shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        POLICY_PATH: ${{ inputs.policy }}
+        STRICT: ${{ inputs.strict }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        set +e
+        args=(scan --path "$SCAN_PATH" --format json)
+        if [[ "$STRICT" == 'true' ]]; then args+=(--strict); fi
+        trusted_policy=/tmp/slopguard-trusted-policy.toml
+        if [[ "$EVENT_NAME" == 'pull_request' ]]; then
+          # Workflow inputs and checked-out files are PR-controlled; use only
+          # the canonical policy path from the trusted base commit.
+          policy_source=slopguard.toml
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          if ! git show "${BASE_SHA}:${policy_source}" > "$trusted_policy" 2>/dev/null; then
+            printf '[policy]\n' > "$trusted_policy"
+          fi
+        elif [[ -f "$POLICY_PATH" ]]; then
+          cp "$POLICY_PATH" "$trusted_policy"
+        else
+          printf '[policy]\n' > "$trusted_policy"
+        fi
+        args+=(--policy "$trusted_policy")
+        /tmp/slopguard "${args[@]}" > slopguard-report.json
+        rc=$?
+        verdict=$(python3 -c 'import json; print(json.load(open("slopguard-report.json"))["verdict"])')
+        echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+        exit "$rc"

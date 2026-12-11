@@ -1,0 +1,6 @@
+- id: slopguard
+  name: SlopGuard dependency admission
+  entry: slopguard scan --staged --strict
+  language: system
+  pass_filenames: false
+  always_run: true
