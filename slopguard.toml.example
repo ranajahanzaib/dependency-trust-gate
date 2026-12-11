@@ -1,0 +1,9 @@
+[policy]
+minimum_package_age_days = 7
+review_package_age_days = 30
+block_unregistered = true
+fail_on_registry_unavailable = true
+fail_on_unresolved_identity = false
+denylist = []
+# Exact internal references are allowed without querying public registries.
+internal_dependencies = []
