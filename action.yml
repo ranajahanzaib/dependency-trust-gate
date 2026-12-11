@@ -1,5 +1,8 @@
 name: SlopGuard dependency admission
 description: Verify dependency references against public registries and apply package-age rules
+branding:
+  icon: "shield"
+  color: "blue"
 inputs:
   version:
     description: SlopGuard release tag to download (for example v0.1.0)
