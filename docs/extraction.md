@@ -1,0 +1,5 @@
+# Extraction support
+
+The CLI currently uses bounded static patterns for Python imports and common installation commands, plus JavaScript/TypeScript module specifiers and package commands. Python metadata extraction reads `requirements*.txt`, PEP 621 project and optional dependencies, Poetry dependency tables, dependency groups, `setup.cfg` `install_requires`, and string literals in a static `setup.py` `install_requires` list. JavaScript metadata extraction reads dependency sections in `package.json`. Findings retain source file and line.
+
+It does not yet parse full syntax trees, multiline constructs, all lockfiles, nested requirement includes, notebooks, or dynamic setup metadata. `setup.py` is never executed; computed values and non-literal dependency declarations are not resolved. Direct URL and VCS references are retained as findings for review and are not fetched. False positives and missed dynamic references are possible. Unresolved Python imports are reviewed without public registry lookup because they may be local, private, standard-library, or differently named distributions.

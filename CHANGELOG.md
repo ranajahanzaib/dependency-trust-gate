@@ -1,7 +1,9 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable changes are documented here.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## 0.1.0
 
-## [Unreleased]
+- Added a Rust CLI with Python and JavaScript extraction, public PyPI/npm lookups, age decisions, TOML policy, staged scanning, and terminal/JSON output.
+- Added a local loopback API, a synthetic dashboard demonstration, pre-commit hook metadata, and a release-download GitHub Action definition.
+- Documented supported behavior, security boundaries, and limitations.

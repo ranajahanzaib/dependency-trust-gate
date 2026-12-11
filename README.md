@@ -1,55 +1,115 @@
-# Project Title
+# SlopGuard
 
-[![GitHub license](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE) [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen.svg)](./CONTRIBUTING.md)
+**Never install a hallucinated dependency.** SlopGuard checks package references against public PyPI and npm metadata and applies package-age policy. It reads project files as data and never installs or executes inspected packages.
 
-One-line description of what this project does and who it's for.
+The Rust CLI supports static dependency extraction, registry checks, package-age decisions, TOML policy, staged-file scans, JSON and terminal reports, and offline review. The dashboard is a demonstration with synthetic records; it does not display scan results or connect to the local API.
 
-## Features
+![SlopGuard dashboard overview](docs/screenshots/overview.png)
+_Static demonstration dashboard (`apps/dashboard`) showing dependency admission KPIs, 7-day trend chart, and findings table._
 
-- Feature one
-- Feature two
-- Feature three
+## Showcase
 
-## Getting Started
+### CLI scan & JSON output
 
-### Prerequisites
+![SlopGuard CLI terminal session](docs/screenshots/cli-demo.png)
+_Running `slopguard policy validate`, `slopguard scan --path fixtures --offline`, and `slopguard scan --stdin --offline --format json` locally._
 
-List anything the user needs to have installed before they can use this project.
+### Dashboard findings filter
 
-### Installation
+![SlopGuard dashboard filtered findings](docs/screenshots/dashboard-filter.png)
+_Filtering the demonstration findings table by package or repository (`reqeusts` flagged as `Blocked`)._
 
-```bash
-# Clone the repository
-git clone https://github.com/username/repo-name.git
-cd repo-name
+## Quick start
 
-# Install dependencies
-# add your install command here
+Requirements: Rust 1.85 or newer. The dashboard requires Node.js 22 and pnpm 12.3.4.
+
+```sh
+cargo build --release
+cargo install --path crates/slopguard --locked
+./target/release/slopguard scan --path .
+./target/release/slopguard scan --staged --format json
+./target/release/slopguard check pypi:scikit-learn
+./target/release/slopguard check npm:react
 ```
 
-### Usage
+Exit codes are `0` for an allow verdict, `1` for a block, `2` for an operational error, and `3` for review when `--strict` is set or policy requires failing on the available evidence. Registry timeouts and malformed responses produce `REVIEW`, never proof of nonexistence. `--offline` leaves registry evidence unknown. Package age uses the earliest observable PyPI release artifact or npm creation timestamp; deleted historical releases may not be visible.
 
-```bash
-# Add your run command here
+## Policy
+
+SlopGuard loads [slopguard.toml](slopguard.toml) by default. The supported fields set minimum and review ages, handle unregistered packages and registry failures, and define exact denylisted and internal package references. Internal dependencies are approved without public registry lookup. Validate a file with `slopguard policy validate`; `slopguard init` creates a starter file without overwriting an existing one. See the [policy reference](docs/policy-reference.md) for supported fields and defaults.
+
+## Pre-commit
+
+Add a local hook to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: slopguard
+        name: SlopGuard dependency admission
+        entry: slopguard scan --staged --strict
+        language: system
+        pass_filenames: false
 ```
 
-## Contributing
+SlopGuard reads staged filenames and content from the Git index, skips symlinks, and does not execute project files. Local hooks can be bypassed; use a required CI check when enforcement is needed.
 
-We'd love to accept your patches and contributions to this project. There are just a few guidelines you need to follow.
+## GitHub Action
 
-### [Code of Conduct](./CODE_OF_CONDUCT.md)
+After publishing a release, a workflow can use the Action:
 
-This project follows the [Contributor Covenant](https://www.contributor-covenant.org/) as its Code of Conduct, and we expect all project participants to adhere to it. Kindly read the [full guide](./CODE_OF_CONDUCT.md) to understand what actions will not be tolerated.
+```yaml
+- uses: ranajahanzaib/dependency-trust-gate@v0.1.0
+  with:
+    version: v0.1.0
+    strict: "true"
+```
 
-### [Contributing Guide](./CONTRIBUTING.md)
+The Action scans the checked-out tree and checks the downloaded archive against the SHA-256 checksum published with that release. For pull requests it loads `slopguard.toml` from the trusted base commit, ignoring the PR's version of the policy. The `policy` input applies to non-PR runs. The Action does not provide diff-only analysis, annotations, SARIF upload, or signed release attestations. A checksum published beside an archive verifies file integrity against that checksum; it does not independently authenticate the release publisher.
 
-Read our [contributing guide](./CONTRIBUTING.md) to learn about our development process, how to propose bug fixes and improvements, and how to build and test your changes to the project.
+## Dashboard
 
-### Issues
+```sh
+pnpm install
+pnpm --dir apps/dashboard dev
+```
 
-Feel free to submit issues and enhancement requests. Use the template provided when creating an issue to ensure your request is clear and actionable.
+The dashboard is a static demonstration with synthetic sample findings and metrics. It does not run scans, check registries, or connect to the local API. See [docs/limitations.md](docs/limitations.md) for current coverage.
 
-See the open issues for a complete list of proposed features (and known issues).
+## Local API
+
+Start the loopback-only API with `slopguard serve`. It exposes `GET /api/v1/health` and `POST /api/v1/scans`; scan requests submit source content rather than server filesystem paths. Requests are capped at 2 MB and scans at 256 extracted references. See the [API guide](docs/api.md) for request limits and behavior. The API has no remote authentication or authorization and refuses non-loopback binds.
+
+## Security and limitations
+
+- Registry requests contain extracted public package names, not source code. The local API analyzes content submitted in the request body.
+- Redirects are disabled for registry requests, requests have a timeout, and files larger than 2 MB are skipped.
+- Extraction is static and incomplete. It covers common imports and commands, Python requirements and project metadata, and `package.json`; it does not resolve dynamic dependencies, all multiline syntax, nested requirements, lockfiles, popularity, typosquatting, expiring exceptions, or research matching. See [extraction support](docs/extraction.md).
+- Import names do not always match distribution names. A small set of Python aliases is recognized; unresolved imports require review and are not queried publicly. `cv2` maps to `opencv-python` as a heuristic.
+- Configure `internal_dependencies` for private package names in manifests or install commands. Matching references are approved locally and skipped by public registry lookup.
+- A registry match or age check does not prove that a package is safe. SlopGuard does not replace malware analysis, vulnerability scanning, lockfile integrity verification, or runtime isolation.
+
+## Development
+
+```sh
+cargo fmt --all --check
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+pnpm install --frozen-lockfile
+pnpm --dir apps/dashboard typecheck
+pnpm --dir apps/dashboard build
+```
+
+For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues can be reported using the process in [SECURITY.md](.github/SECURITY.md).
+
+## Research
+
+- [Spracklen et al., USENIX Security 2025](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen)
+- [Churilov, The Range Shrinks, the Threat Remains](https://arxiv.org/abs/2605.17062)
+- [Replication artifacts](https://github.com/churik5/slopsquatting-replication-2026)
+
+No restricted research package-name dataset is included or exposed by this repository.
 
 ## License & Custom Work
 
